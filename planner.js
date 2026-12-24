@@ -574,6 +574,9 @@
       $('plMsg').querySelector('[data-open]').onclick = ev => { ev.preventDefault(); X.showFile ? X.showFile(bytes, name, 'application/pdf') : window.open(url, '_blank'); };
       $('plMsg').querySelector('[data-dl]').onclick = ev => { ev.preventDefault(); X.saveBlob(url, name); };
       $('plMsg').querySelector('[data-share]').onclick = async ev => { ev.preventDefault(); const r = await X.shareFile(file, 'Overhead UAS ' + label.toLowerCase()); if (r === false) X.saveBlob(url, name); };
+      if (label === 'Kneeboard pack' && X.saveKneePack) X.saveKneePack(bytes, name).then(() => {
+        const sp = $('plMsg').querySelector('[data-drive]'); if (sp) sp.insertAdjacentHTML('beforebegin', '· <a href="#kneeboard">Open in Digital Kneeboard</a> ');
+      }).catch(() => {});
       const am = X.activeMission && X.activeMission();
       if (X.submit && X.submit.url) fetch(X.submit.url, {method: 'POST', body: JSON.stringify({token: X.submit.token, filename: name, pdf: X.toB64(bytes), folder: 'Mission Plans', quiet: true,
         mission: am ? am.id : '', pilot: X.me,
