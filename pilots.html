@@ -577,7 +577,7 @@
 
 <script>
 (() => {
-  const PAGE_VERSION = 44; // bump when the page changes; also update version.json
+  const PAGE_VERSION = 45; // bump when the page changes; also update version.json
   // If this page is an old cached copy, load the newest one automatically.
   fetch('version.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(v => {
     const want = String(v.page || 0), have = new URLSearchParams(location.search).get('v');
@@ -2623,9 +2623,14 @@ ${bats.map(x => `<tr><td>${cell(x['Entry date'])}</td><td>${cell(x['Battery ID']
       {ic: '&#9997;&#65039;', t: 'Step 4: Fill out & sign forms', go: '#forms', b: `<p>Open <b>Forms</b> and tap <b>Fill out</b> on any form. Type on your phone, have the client <b>sign with a finger</b>, then <b>Submit</b>.</p>
         <p>The signed PDF is saved to Overhead UAS records. You can send the client a copy if they want one.</p>
         <p><b>Print</b> gives you a blank copy. Print and laminate the checklists, or open them on your tablet or phone in the <b>Digital Kneeboard</b>.</p>`},
-      {ic: '&#128295;', t: 'Step 5: Log maintenance', go: '#forms', b: `<p>In Forms, use <b>OVH-204 Maintenance &amp; Repair Log</b> to record inspections, repairs, and battery checks for each aircraft.</p>
+      {ic: '&#128203;', t: 'Step 5: Use the Digital Kneeboard', go: '#kneeboard', b: `<p>In the field, open <b>Digital Kneeboard</b> to use the checklists on your tablet or phone instead of paper:</p><ul>
+        <li><b>Tap a line</b> to check it off. Tap the check again to remove it, or tap <b>Clear checks</b> to start over.</li>
+        <li>Switch between <b>Day</b>, <b>Night</b>, and <b>Red light</b> modes. Red light helps keep your night vision.</li>
+        <li>The screen stays on while it's open, and it works with no cell service.</li>
+        <li><b>Notes &amp; timer</b> has a scratch pad and a flight timer. Your latest Flight Briefing kneeboard pack shows up as <b>Mission pack</b>.</li></ul>`},
+      {ic: '&#128295;', t: 'Step 6: Log maintenance', go: '#forms', b: `<p>In Forms, use <b>OVH-204 Maintenance &amp; Repair Log</b> to record inspections, repairs, and battery checks for each aircraft.</p>
         <p>Entries are kept online. A <b>failed inspection</b> automatically alerts Overhead UAS. You can print an aircraft's full history anytime, for example if the FAA asks.</p>`},
-      {ic: '&#127891;', t: 'Step 6: Complete your training', go: '#training', b: `<p>The <b>Training</b> tile shows courses assigned to you, with due dates. Study the slides or video, pass the quiz, and sign.</p>
+      {ic: '&#127891;', t: 'Step 7: Complete your training', go: '#training', b: `<p>The <b>Training</b> tile shows courses assigned to you, with due dates. Study the slides or video, pass the quiz, and sign.</p>
         <p>Your <b>certificate of completion</b> is saved to My Pilot Folder automatically.</p>`}];
     if (admin) st.push({ic: '&#128737;&#65039;', t: 'Admin tools', go: '#pilots', b: `<p>As an admin you also have:</p><ul>
         <li><b>Current Pilots</b>: every pilot's folder, documents, and expirations. You can edit or deactivate pilots.</li>
