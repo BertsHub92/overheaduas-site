@@ -291,6 +291,7 @@
   .doc-item{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
   .doc-item .note{margin-top:2px}
   .doc-btns{display:flex;gap:6px}
+  .doc-edit{flex-basis:100%;margin-top:6px;padding-top:10px;border-top:1px solid var(--line)}
   .uploader{padding:12px;border:1px dashed var(--line2);border-radius:10px;margin:8px 0}
   .filepick{display:block;margin-top:10px;cursor:pointer}
   .filepick input{position:absolute;opacity:0;width:1px;height:1px}
@@ -577,7 +578,7 @@
 
 <script>
 (() => {
-  const PAGE_VERSION = 45; // bump when the page changes; also update version.json
+  const PAGE_VERSION = 46; // bump when the page changes; also update version.json
   // If this page is an old cached copy, load the newest one automatically.
   fetch('version.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(v => {
     const want = String(v.page || 0), have = new URLSearchParams(location.search).get('v');
@@ -1846,7 +1847,13 @@ ${bats.map(x => `<tr><td>${cell(x['Entry date'])}</td><td>${cell(x['Battery ID']
             const exp = toIso(d.expires), expired = exp && new Date(exp) < new Date();
             return `<div class="doc-item"><div><b>${esc(d.aircraft || d.title || g.title)}</b>
               <div class="note">${d.reg ? 'Reg # ' + esc(d.reg) + ' · ' : ''}${d.expires ? (expired ? '<span class="badge red">Expired ' + esc(d.expires) + '</span>' : 'Expires ' + esc(d.expires)) + ' · ' : ''}Added ${esc(d.uploaded || '')}</div></div>
-              <div class="doc-btns"><button class="btn btn-ghost sm" data-view="${esc(d.id)}">View</button><button class="btn btn-ghost sm" data-del="${esc(d.id)}">Delete</button></div></div>`; }).join('')}</div>
+              <div class="doc-btns"><button class="btn btn-ghost sm" data-view="${esc(d.id)}">View</button>${g.reg || g.other ? `<button class="btn btn-ghost sm" data-edit="${esc(d.id)}">Edit</button>` : ''}<button class="btn btn-ghost sm" data-del="${esc(d.id)}">Delete</button></div>
+              ${g.reg || g.other ? `<div class="doc-edit" data-for="${esc(d.id)}" hidden><div class="grid2">${g.reg
+                ? `<div class="wide"><label>Drone (make / model)</label><input type="text" data-e="aircraft" value="${esc(d.aircraft || '')}" placeholder="e.g. DJI Mavic 3 Pro"></div>
+                   <div><label>FAA registration #</label><input type="text" data-e="reg" value="${esc(d.reg || '')}" placeholder="FA…"></div>`
+                : `<div class="wide"><label>What is it?</label><input type="text" data-e="title" value="${esc(d.title || '')}"></div>`}
+                <div><label>Expires${g.other ? ' (if any)' : ''}</label><input type="date" data-e="expires" value="${esc(toIso(d.expires) || '')}"></div></div>
+                <div class="fill-actions"><button class="btn btn-primary sm" data-x="esave">Save changes</button><button class="btn btn-ghost sm" data-x="ecancel">Cancel</button><span class="up-msg"></span></div></div>` : ''}</div>`; }).join('')}</div>
           <div class="uploader" hidden>
             ${g.reg ? `<div class="grid2"><div class="wide"><label>Drone (make / model)</label><input type="text" data-u="aircraft" placeholder="e.g. DJI Mavic 3 Pro"></div>
               <div><label>FAA registration #</label><input type="text" data-u="reg" placeholder="FA…"></div><div><label>Expires</label><input type="date" data-u="expires"></div></div>` : ''}
@@ -1906,6 +1913,19 @@ ${bats.map(x => `<tr><td>${cell(x['Entry date'])}</td><td>${cell(x['Battery ID']
       try { const r = await papi('doc.get', {docId: b.dataset.view}); showFile(unb64(r.data), r.name || 'Document', r.mime); }
       catch (x) { alert('Could not open the document (' + x.message + ')'); }
       finally { b.disabled = false; b.textContent = t; }
+    });
+    v.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
+      const box = v.querySelector(`.doc-edit[data-for="${CSS.escape(b.dataset.edit)}"]`); if (!box) return;
+      box.hidden = !box.hidden; if (!box.hidden) { const i = box.querySelector('input'); if (i) i.focus(); }
+      box.querySelector('[data-x=ecancel]').onclick = () => { box.hidden = true; };
+      box.querySelector('[data-x=esave]').onclick = async e => {
+        const sb = e.currentTarget, m = box.querySelector('.up-msg'), edit = {};
+        box.querySelectorAll('[data-e]').forEach(i => { edit[i.dataset.e] = i.type === 'date' ? usDate(i.value) : i.value.trim(); });
+        if ('aircraft' in edit && !edit.aircraft) return msg(m, 'Enter the drone make / model', true);
+        sb.disabled = true; sb.textContent = 'Saving…';
+        try { const r = await papi('doc.edit', {docId: b.dataset.edit, edit}); if (self) { MYDOCS = r.docs; updateWho(); } drawFolder(v, id, self, P, r.docs); }
+        catch (x) { msg(m, /unknown|not supported|bad action/i.test(x.message) ? 'Editing needs the latest portal script (Code.gs). Ask an admin to update it.' : 'Could not save (' + x.message + ')', true); sb.disabled = false; sb.textContent = 'Save changes'; }
+      };
     });
     v.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       if (!confirm('Delete this document? It will be moved to the Drive trash.')) return;

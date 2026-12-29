@@ -356,6 +356,18 @@ function pilotAction(d) {
     D.appendRow([file.getId(), target, clean(d.type, 60), clean(d.title, 120), clean(d.aircraft, 120), clean(d.reg, 40), clean(d.expires, 20), fname, new Date(), clean(me.name, 80), 'Active']);
     return {ok: true, docs: docsOf(ss, target)};
   }
+  if (d.action === 'doc.edit') {   // fix the details of a document already on file (drone name, registration #, expiration, title)
+    var er = findRow(D, 'Doc ID', d.docId);
+    if (!er || er.obj['Status'] === 'Deleted') return {ok: false, error: 'document not found'};
+    if (String(er.obj['Pilot ID']) !== me.id && !me.admin) return {ok: false, error: 'not allowed'};
+    var H = PTABS.Documents, ed = d.edit || {};
+    if (er.obj['Type'] === 'Drone registration' && !String(ed.aircraft || '').trim()) return {ok: false, error: 'enter the drone make / model'};
+    if ('title' in ed && er.obj['Type'] === 'Other certificate') D.getRange(er.i, H.indexOf('Title') + 1).setValue(clean(ed.title, 120) || 'Certificate');
+    if ('aircraft' in ed) D.getRange(er.i, H.indexOf('Aircraft') + 1).setValue(clean(ed.aircraft, 120));
+    if ('reg' in ed) D.getRange(er.i, H.indexOf('Registration #') + 1).setValue(clean(ed.reg, 40));
+    if ('expires' in ed) D.getRange(er.i, H.indexOf('Expires') + 1).setValue(clean(ed.expires, 20));
+    return {ok: true, docs: docsOf(ss, String(er.obj['Pilot ID']))};
+  }
   if (d.action === 'doc.get' || d.action === 'doc.delete') {
     var dr = findRow(D, 'Doc ID', d.docId);
     if (!dr || dr.obj['Status'] === 'Deleted') return {ok: false, error: 'document not found'};
