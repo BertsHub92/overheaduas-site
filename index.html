@@ -673,6 +673,7 @@
       const json = await res.json();
       if (!json.success) throw new Error(json.message || 'Send failed');
       form.reset();
+      location.href = '/thanks.html?by=' + encodeURIComponent(data.contact);   // "Request received" page (used for Google Ads conversions)
       showStatus('ok', `<b>Thanks, request sent!</b> We'll get back to you soon by ${data.contact.toLowerCase()}. Need us sooner? Call or text <a href="tel:+1${PHONE.replace(/\D/g,'')}">${PHONE}</a>.`);
     } catch (err) {
       showStatus('err', 'Sorry, your request didn\'t go through. ' + fallback);
