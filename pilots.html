@@ -306,6 +306,9 @@
   .doc-item{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
   .doc-item .note{margin-top:2px}
   .doc-btns{display:flex;gap:6px}
+  details.archive summary{cursor:pointer;list-style:none} details.archive summary::-webkit-details-marker{display:none}
+  details.archive summary h4{display:inline-flex;align-items:center;gap:8px;margin:0} details.archive summary .note{display:block;margin-top:2px}
+  details.archive[open] summary{margin-bottom:10px} details.archive .doc-item{opacity:.85}
   .doc-edit{flex-basis:100%;margin-top:6px;padding-top:10px;border-top:1px solid var(--line)}
   .uploader{padding:12px;border:1px dashed var(--line2);border-radius:10px;margin:8px 0}
   .filepick{display:block;margin-top:10px;cursor:pointer}
@@ -594,7 +597,7 @@
 
 <script>
 (() => {
-  const PAGE_VERSION = 47; // bump when the page changes; also update version.json
+  const PAGE_VERSION = 48; // bump when the page changes; also update version.json
   // If this page is an old cached copy, load the newest one automatically.
   fetch('version.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(v => {
     const want = String(v.page || 0), have = new URLSearchParams(location.search).get('v');
@@ -1771,7 +1774,33 @@ ${bats.map(x => `<tr><td>${cell(x['Entry date'])}</td><td>${cell(x['Battery ID']
     if (!j.ok) throw new Error(j.error || 'request failed');
     return j;
   }
-  const myDrones = () => MYDOCS.filter(d => d.type === 'Drone registration');
+  // Archive: old paperwork leaves the pilot's list but is kept 3 years for admins (the backend also moves the file
+  // into an Archive folder in Drive). A document is archived when it is
+  //   * an expired yearly Pilot Qualification Certificate (OVH-402), or
+  //   * expired (or, for recurrent training, older) AND replaced by a newer one of the same kind.
+  // An expired document with no replacement stays in the list so the To-do keeps asking for the renewal.
+  const ARCHIVE_YEARS = 3;
+  const mdyDate = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(toIso(v) || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]) : null; };
+  function archiveInfo(docs) {
+    const out = new Map(), today = new Date(); today.setHours(0, 0, 0, 0);
+    const kind = d => d.type === 'Drone registration' ? 'reg|' + String(d.reg || d.aircraft || '').toLowerCase().replace(/\s+/g, '')
+      : d.type === 'Recurrent training certificate' ? 'rec' : d.type === 'Other certificate' ? 'oth|' + String(d.title || '').toLowerCase().replace(/\b(19|20)\d\d\b/g, '').replace(/[^a-z]+/g, '') : '';
+    for (const d of docs) {
+      const exp = mdyDate(d.expires), up = mdyDate(d.uploaded), expired = exp && exp < today;
+      let why = '';
+      if (d.type === 'Other certificate' && /Pilot Qualification Certificate/i.test(d.title || '')) { if (expired) why = 'Expired'; }
+      else if (kind(d) && (expired || d.type === 'Recurrent training certificate')) {
+        const newer = docs.some(o => o !== d && kind(o) === kind(d) && ((mdyDate(o.expires) || 0) > (exp || 0) || (!exp && (mdyDate(o.uploaded) || 0) > (up || 0))));
+        if (newer) why = expired ? 'Expired, replaced by a newer one' : 'Replaced by a newer one';
+      }
+      if (!why) continue;
+      const base = exp || up || today, keep = new Date(base.getFullYear() + ARCHIVE_YEARS, base.getMonth(), base.getDate());
+      out.set(d.id, {why, keep, keepTxt: `${String(keep.getMonth() + 1).padStart(2, '0')}/${String(keep.getDate()).padStart(2, '0')}/${keep.getFullYear()}`, over: keep < today});
+    }
+    return out;
+  }
+  const liveDocs = docs => { const a = archiveInfo(docs); return docs.filter(d => !a.has(d.id)); };
+  const myDrones = () => liveDocs(MYDOCS).filter(d => d.type === 'Drone registration');
   const toIso = v => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(v || ''); return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : (v || ''); };
   function dueInfo(p) {
     const base = toIso((p && (p.recurrent || p.issued)) || '');
@@ -1842,6 +1871,7 @@ ${bats.map(x => `<tr><td>${cell(x['Entry date'])}</td><td>${cell(x['Battery ID']
   }
 
   function drawFolder(v, id, self, P, docs) {
+    const ARCH = archiveInfo(docs), admin = ME && ME.role === 'admin', archived = docs.filter(d => ARCH.has(d.id));
     setTimeout(() => drawQual(v, id, self, P), 0);
     const f = (k, label, type = 'text', extra = '') => `<div class="${extra}"><label>${label}</label><input type="${type}" data-p="${k}" value="${esc(type === 'date' ? toIso(P[k]) : (P[k] || ''))}"></div>`;
     v.innerHTML = `<div class="view-head"><a href="${self ? '#' : '#pilots'}" class="back-btn">&lsaquo; ${self ? 'Portal' : 'Current Pilots'}</a><h2>${self ? 'My Pilot Folder' : esc(P.name || id)}</h2></div>
@@ -1855,7 +1885,7 @@ ${bats.map(x => `<tr><td>${cell(x['Entry date'])}</td><td>${cell(x['Battery ID']
         <div class="fill-actions"><button class="btn btn-primary" data-x="save">Save pilot info</button><span class="save-msg"></span></div>
       </div>
       ${DOC_GROUPS.map(g => {
-        const mine = docs.filter(d => d.type === g.type);
+        const mine = docs.filter(d => d.type === g.type && !ARCH.has(d.id));
         return `${g.req && g === REQUIRED[0] ? '<div class="req-head"><h3>FAA Part 107</h3><span class="badge grey">2 documents required</span></div>' : ''}
           <div class="pcard${g.req ? ' reqcard' : ''}" data-g="${g.type}"><h4>${g.title}${g.req ? (mine.length ? ' <span class="badge green">&#10003; On file</span>' : ' <span class="badge red">Required</span>') : ''}</h4><p class="note">${g.hint}</p>
           ${g.one && !mine.length ? '<p class="warn">No copy on file yet.</p>' : ''}
@@ -1880,7 +1910,12 @@ ${bats.map(x => `<tr><td>${cell(x['Entry date'])}</td><td>${cell(x['Battery ID']
             <label class="filepick"><input type="file" accept="image/*,application/pdf" data-u="file"><span>Choose photo or PDF</span></label>
             <div class="fill-actions"><button class="btn btn-primary sm" data-x="upload">Upload</button><button class="btn btn-ghost sm" data-x="cancel">Cancel</button><span class="up-msg"></span></div>
           </div>
-          <button class="btn btn-ghost sm" data-x="add">+ ${g.one && mine.length ? 'Replace / add page' : 'Add'}</button></div>`; }).join('')}`;
+          <button class="btn btn-ghost sm" data-x="add">+ ${g.one && mine.length ? 'Replace / add page' : 'Add'}</button></div>`; }).join('')}
+      ${admin && archived.length ? `<details class="pcard archive"><summary><h4>&#128451; Archive <span class="badge grey">${archived.length}</span></h4><span class="note">Old certificates and registrations, kept ${ARCHIVE_YEARS} years. Admins only.</span></summary>
+        <div class="doclist">${archived.sort((a, b) => (mdyDate(b.expires) || 0) - (mdyDate(a.expires) || 0)).map(d => { const A = ARCH.get(d.id);
+          return `<div class="doc-item"><div><b>${esc(d.aircraft || d.title || d.type)}</b>
+            <div class="note">${d.reg ? 'Reg # ' + esc(d.reg) + ' · ' : ''}${esc(A.why)}${d.expires ? ' ' + esc(d.expires) : ''} · ${A.over ? '<span class="badge amber">Kept 3 years, OK to delete</span>' : 'Keep until ' + esc(A.keepTxt)}</div></div>
+            <div class="doc-btns"><button class="btn btn-ghost sm" data-view="${esc(d.id)}">View</button>${A.over ? `<button class="btn btn-ghost sm" data-del="${esc(d.id)}">Delete</button>` : ''}</div></div>`; }).join('')}</div></details>` : ''}`;
 
     const msg = (el, t, bad) => { el.textContent = t; el.className = el.className.split(' ')[0] + (bad ? ' bad' : ' good'); };
     v.querySelector('[data-x=save]').onclick = async e => {
@@ -2271,7 +2306,7 @@ ${bats.map(x => `<tr><td>${cell(x['Entry date'])}</td><td>${cell(x['Battery ID']
       const d = dueInfo(PROFILE);
       if (d && d.days < 90) add(d.days < 0 ? 'red' : 'amber', 'Part 107 recurrent training ' + (d.days < 0 ? 'overdue' : 'due ' + d.label), 'FAASafety.gov course ALC-677 · ' + todoWhen(d.days) + '. Then upload the certificate in My Pilot Folder.', '#me', d.days);
       missingReq(MYDOCS.map(x => x.type)).forEach(t => add('red', 'Upload: ' + t, 'Required document missing from My Pilot Folder', '#me', -5));
-      MYDOCS.forEach(x => {
+      liveDocs(MYDOCS).forEach(x => {
         const iso = toIso(x.expires), m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); if (!m) return;
         const n = todoDays(new Date(+m[1], m[2] - 1, +m[3]));
         if (x.type === 'Drone registration' && n <= 60) add(n < 0 ? 'red' : 'amber', `Renew drone registration: ${x.aircraft || 'drone'}`, `${x.reg ? 'Reg # ' + x.reg + ' · ' : ''}${n < 0 ? 'expired ' + x.expires : 'expires ' + x.expires + ' (' + todoWhen(n).replace('due ', '') + ')'}. Renew at FAADroneZone, then upload the new certificate.`, '#me', n);
