@@ -306,6 +306,10 @@
   .doc-item{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
   .doc-item .note{margin-top:2px}
   .doc-btns{display:flex;gap:6px}
+  .pinfo-top{display:flex;align-items:center;gap:10px;margin-top:10px} .pinfo-top h4{flex:1;margin:0} .pinfo-top .btn{flex:none}
+  .pinfo-sum{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin-top:8px;font-size:14px}
+  .pinfo-sum div{min-width:0} .pinfo-sum span{display:block;font-size:12px;color:var(--muted2)} .pinfo-sum b{display:block;font-weight:600;overflow-wrap:anywhere}
+  .pinfo-sum i.muted{font-weight:400;color:var(--muted2)}
   details.archive summary{cursor:pointer;list-style:none} details.archive summary::-webkit-details-marker{display:none}
   details.archive summary h4{display:inline-flex;align-items:center;gap:8px;margin:0} details.archive summary .note{display:block;margin-top:2px}
   details.archive[open] summary{margin-bottom:10px} details.archive .doc-item{opacity:.85}
@@ -597,7 +601,7 @@
 
 <script>
 (() => {
-  const PAGE_VERSION = 48; // bump when the page changes; also update version.json
+  const PAGE_VERSION = 49; // bump when the page changes; also update version.json
   // If this page is an old cached copy, load the newest one automatically.
   fetch('version.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(v => {
     const want = String(v.page || 0), have = new URLSearchParams(location.search).get('v');
@@ -1877,12 +1881,16 @@ ${bats.map(x => `<tr><td>${cell(x['Entry date'])}</td><td>${cell(x['Battery ID']
     v.innerHTML = `<div class="view-head"><a href="${self ? '#' : '#pilots'}" class="back-btn">&lsaquo; ${self ? 'Portal' : 'Current Pilots'}</a><h2>${self ? 'My Pilot Folder' : esc(P.name || id)}</h2></div>
       <div class="pcard"><div class="pcard-top"><div><b>${esc(P.name || id)}</b>${P.cert ? ' · Part 107 #' + esc(P.cert) : ''}</div>${dueBadge(P)}</div>
         ${!self ? `<div class="admin-row"><span>Status: <b>${esc(P.status || 'Active')}</b></span><button class="btn btn-ghost sm" data-x="status">${P.status === 'Inactive' ? 'Mark active' : 'Mark inactive'}</button></div>` : ''}
-        <h4>Pilot info</h4>
+        ${(() => { const row = (l, val) => `<div><span>${l}</span><b>${val ? esc(val) : '<i class="muted">Not set</i>'}</b></div>`;
+          return `<div class="pinfo-top"><h4>Pilot info</h4><span class="pinfo-msg save-msg good"></span><button class="btn btn-ghost sm" data-x="pedit" type="button">&#9998; Edit</button></div>
+          <div class="pinfo-sum">${row('Phone', P.phone)}${row('Email', P.email)}${row('Part 107 #', P.cert)}${row('Issued', P.issued)}${row('Last recurrent', P.recurrent)}${P.other ? row('Other', P.other) : ''}</div>`; })()}
+        <div class="pinfo-form"${P.name && P.cert ? ' hidden' : ''}>
         <div class="grid2">${f('name', 'Full name', 'text', 'wide')}${f('phone', 'Phone', 'tel')}${f('email', 'Email', 'email')}
           ${f('cert', 'FAA Part 107 certificate #')}${f('issued', 'Original issue date', 'date')}
           ${f('recurrent', 'Last recurrent training / test date', 'date')}${f('other', 'Other certs & ratings', 'text', 'wide')}</div>
         <p class="note">Recurrent training is due by the end of the 24th calendar month after your last test or training. It turns yellow 90 days before it's due.</p>
-        <div class="fill-actions"><button class="btn btn-primary" data-x="save">Save pilot info</button><span class="save-msg"></span></div>
+        <div class="fill-actions"><button class="btn btn-primary" data-x="save">Save pilot info</button><button class="btn btn-ghost" data-x="pcancel" type="button">Cancel</button><span class="save-msg"></span></div>
+        </div>
       </div>
       ${DOC_GROUPS.map(g => {
         const mine = docs.filter(d => d.type === g.type && !ARCH.has(d.id));
@@ -1918,12 +1926,17 @@ ${bats.map(x => `<tr><td>${cell(x['Entry date'])}</td><td>${cell(x['Battery ID']
             <div class="doc-btns"><button class="btn btn-ghost sm" data-view="${esc(d.id)}">View</button>${A.over ? `<button class="btn btn-ghost sm" data-del="${esc(d.id)}">Delete</button>` : ''}</div></div>`; }).join('')}</div></details>` : ''}`;
 
     const msg = (el, t, bad) => { el.textContent = t; el.className = el.className.split(' ')[0] + (bad ? ' bad' : ' good'); };
+    { const pf = v.querySelector('.pinfo-form'), sum = v.querySelector('.pinfo-sum'), eb = v.querySelector('[data-x=pedit]');
+      const show = on => { pf.hidden = !on; sum.hidden = on; eb.hidden = on; if (on) { v.querySelector('.pinfo-msg').textContent = ''; const i = pf.querySelector('input'); if (i) i.focus(); } };
+      if (!pf.hidden) { sum.hidden = true; eb.hidden = true; }
+      eb.onclick = () => show(true);
+      v.querySelector('[data-x=pcancel]').onclick = () => { drawFolder(v, id, self, P, docs); }; }
     v.querySelector('[data-x=save]').onclick = async e => {
       const b = e.currentTarget, m = v.querySelector('.save-msg'), val = k => v.querySelector(`[data-p=${k}]`).value.trim();
       const prof = {name: val('name'), phone: val('phone'), email: val('email'), cert: val('cert'), issued: usDate(val('issued')), recurrent: usDate(val('recurrent')), other: val('other')};
       const d = dueInfo(prof); prof.due = d ? usDate(d.iso) : '';
       b.disabled = true; b.textContent = 'Saving…';
-      try { const r = await papi('pilot.save', {target: id, profile: prof}); if (self) { PROFILE = r.profile; updateWho(); } drawFolder(v, id, self, r.profile, docs); v.querySelector('.save-msg').textContent = 'Saved ✓'; }
+      try { const r = await papi('pilot.save', {target: id, profile: prof}); if (self) { PROFILE = r.profile; updateWho(); } drawFolder(v, id, self, r.profile, docs); v.querySelector('.pinfo-msg').textContent = 'Saved ✓'; }
       catch (x) { msg(m, 'Could not save (' + x.message + ')', true); b.disabled = false; b.textContent = 'Save pilot info'; }
     };
     const st = v.querySelector('[data-x=status]');
